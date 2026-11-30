@@ -433,7 +433,8 @@ async def test_handle_mrt_line_callback_success_sends_station_keyboard(make_call
 
     kwargs = context.bot.send_message.call_args.kwargs
     buttons = [b.text for row in kwargs["reply_markup"].inline_keyboard for b in row]
-    assert buttons == ["第一站", "第二站"]
+    assert buttons == ["第一站", "第二站", "⬅️ 返回選路線"]
+    assert kwargs["reply_markup"].inline_keyboard[-1][0].callback_data == "mrt:system:TRTC"
 
 
 async def test_handle_mrt_station_callback_missing_station_sends_error(make_callback_update, make_context, mocker):
@@ -626,7 +627,7 @@ async def test_handle_fare_origin_line_callback_success_sends_origin_station_key
 
     kwargs = context.bot.send_message.call_args.kwargs
     callback_data = [b.callback_data for row in kwargs["reply_markup"].inline_keyboard for b in row]
-    assert callback_data == ["fare:origin_station:TRTC:S1", "fare:origin_station:TRTC:S2"]
+    assert callback_data == ["fare:origin_station:TRTC:S1", "fare:origin_station:TRTC:S2", "fare:system:TRTC"]
 
 
 async def test_handle_fare_origin_station_callback_no_lines_sends_error(make_callback_update, make_context, mocker):
@@ -678,7 +679,11 @@ async def test_handle_fare_dest_line_callback_success_sends_dest_station_keyboar
 
     kwargs = context.bot.send_message.call_args.kwargs
     callback_data = [b.callback_data for row in kwargs["reply_markup"].inline_keyboard for b in row]
-    assert callback_data == ["fare:dest_station:TRTC:S1:S2", "fare:dest_station:TRTC:S1:S3"]
+    assert callback_data == [
+        "fare:dest_station:TRTC:S1:S2",
+        "fare:dest_station:TRTC:S1:S3",
+        "fare:origin_station:TRTC:S1",
+    ]
 
 
 async def test_handle_fare_dest_station_callback_missing_fare_sends_error(make_callback_update, make_context, mocker):
@@ -910,7 +915,7 @@ async def test_handle_mrttime_origin_line_callback_sends_origin_station_keyboard
 
     kwargs = context.bot.send_message.call_args.kwargs
     callback_data = [b.callback_data for row in kwargs["reply_markup"].inline_keyboard for b in row]
-    assert callback_data == ["mrttime:ostn:TRTC:S1", "mrttime:ostn:TRTC:S2"]
+    assert callback_data == ["mrttime:ostn:TRTC:S1", "mrttime:ostn:TRTC:S2", "mrttime:system:TRTC"]
 
 
 async def test_handle_mrttime_origin_station_callback_sends_dest_line_keyboard(
@@ -940,7 +945,7 @@ async def test_handle_mrttime_dest_line_callback_excludes_origin_station(
 
     kwargs = context.bot.send_message.call_args.kwargs
     callback_data = [b.callback_data for row in kwargs["reply_markup"].inline_keyboard for b in row]
-    assert callback_data == ["mrttime:dstn:TRTC:S1:S2", "mrttime:dstn:TRTC:S1:S3"]
+    assert callback_data == ["mrttime:dstn:TRTC:S1:S2", "mrttime:dstn:TRTC:S1:S3", "mrttime:ostn:TRTC:S1"]
 
 
 _CROSS_LINE_LINES = {

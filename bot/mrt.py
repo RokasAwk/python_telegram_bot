@@ -62,6 +62,12 @@ _line_cache = {}  # rail_system -> {"expires_at": ts, "lines": {line_id: {"name"
 _travel_time_cache = {}  # rail_system -> {"expires_at": ts, "segments": {(from_id, to_id): {"run": sec, "stop": sec}}}
 
 
+def _back_button(label: str, callback_data: str) -> list:
+    """站名清單最下面的「返回選路線」整列按鈕。callback 直接沿用上一層選單的 callback，
+    點下去就等於重新進到「選路線」那一步，不用另外寫 handler。"""
+    return [InlineKeyboardButton(f"⬅️ 返回{label}", callback_data=callback_data)]
+
+
 def chunk(items, size):
     return [items[i : i + size] for i in range(0, len(items), size)]
 
@@ -402,6 +408,7 @@ async def handle_mrt_line_callback(update: Update, context: ContextTypes.DEFAULT
             [InlineKeyboardButton(name, callback_data=f"mrt:station:{rail_system}:{sid}") for sid, name in row]
             for row in rows
         ]
+        + [_back_button("選路線", f"mrt:system:{rail_system}")]
     )
     await context.bot.send_message(
         update.effective_chat.id,
@@ -550,6 +557,7 @@ async def handle_fare_origin_line_callback(update: Update, context: ContextTypes
             ]
             for row in rows
         ]
+        + [_back_button("選起站路線", f"fare:system:{rail_system}")]
     )
     await context.bot.send_message(
         update.effective_chat.id,
@@ -620,6 +628,7 @@ async def handle_fare_dest_line_callback(update: Update, context: ContextTypes.D
             ]
             for row in rows
         ]
+        + [_back_button("選到站路線", f"fare:origin_station:{rail_system}:{origin_id}")]
     )
     await context.bot.send_message(
         update.effective_chat.id,
@@ -759,6 +768,7 @@ async def handle_mrttime_origin_line_callback(update: Update, context: ContextTy
             ]
             for row in rows
         ]
+        + [_back_button("選起站路線", f"mrttime:system:{rail_system}")]
     )
     await context.bot.send_message(
         update.effective_chat.id,
@@ -830,6 +840,7 @@ async def handle_mrttime_dest_line_callback(update: Update, context: ContextType
             ]
             for row in rows
         ]
+        + [_back_button("選迄站路線", f"mrttime:ostn:{rail_system}:{origin_id}")]
     )
     await context.bot.send_message(
         update.effective_chat.id,
