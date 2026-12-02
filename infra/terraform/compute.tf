@@ -25,7 +25,10 @@ resource "google_compute_instance" "bot" {
   name                       = var.vm_name
   zone                       = var.zone
   machine_type               = var.vm_machine_type
-  tags                       = ["http-server"]
+  # No network tags: the GCP-default "http-server" tag opened tcp:80 to the
+  # internet via default-allow-http, but the bot uses long polling and serves
+  # nothing. Ingress is IAP SSH only (allow-iap-ssh applies to all instances).
+  tags                       = []
   enable_display             = false
   key_revocation_action_type = "NONE"
 

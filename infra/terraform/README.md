@@ -20,6 +20,14 @@ now live in the remote state in GCS.
 Not managed: GCP-default firewall rules, default service accounts/agents, the
 `.env` secrets on the VM (`/opt/python-tg-bot/.env`), and the DNS/Telegram side.
 
+Hardening done by hand on 2026-12-02 (outside Terraform, keep it that way):
+`default-allow-rdp` and `default-allow-http` (both open to `0.0.0.0/0`) were
+deleted, `default-allow-ssh` stays disabled, and the unused default compute SA
+(`<project-number>-compute@developer.gserviceaccount.com`) had a stray
+`roles/artifactregistry.serviceAgent` binding removed. The VM carries no
+network tags, so the only internet ingress is IAP SSH (`allow-iap-ssh`). Don't
+re-add the `http-server` / `https-server` tags.
+
 ## Prerequisites
 
 - Terraform >= 1.5
