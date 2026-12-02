@@ -3,7 +3,8 @@
 Infrastructure-as-code for the GCP resources the bot's CI/CD relies on
 (`.github/workflows/ci.yml`). All of it already exists in project
 `project-048c89b2-4501-41c9-bc3` and was created by hand; this config **adopts**
-it via `import` blocks so the first apply changes nothing (see caveat below).
+it. Adoption (bootstrap + `import`) was completed on 2026-12-02; all resources
+now live in the remote state in GCS.
 
 ## What is managed
 
@@ -15,7 +16,6 @@ it via `import` blocks so the first apply changes nothing (see caveat below).
 | `workload_identity.tf` | `github-pool` pool, `github-provider` OIDC provider, branch-scoped impersonation binding |
 | `compute.tf` | Bot VM, its boot disk, and the IAP-only SSH firewall rule |
 | `state_bucket.tf` | GCS bucket for Terraform remote state |
-| `imports.tf` | One-time `import` blocks; delete after the first successful apply |
 
 Not managed: GCP-default firewall rules, default service accounts/agents, the
 `.env` secrets on the VM (`/opt/python-tg-bot/.env`), and the DNS/Telegram side.
@@ -28,18 +28,39 @@ Not managed: GCP-default firewall rules, default service accounts/agents, the
 
 ## First-time bootstrap
 
-The state bucket must exist before the `gcs` backend can be used:
+> **Already done (2026-12-02).** Kept for reference, e.g. recreating the setup
+> in a new project. The one-time `imports.tf` was removed after adoption;
+> restore it from git history (`git show 3be61a7:infra/terraform/imports.tf`)
+> if the resources ever need to be re-adopted.
+
+The state bucket must exist before the `gcs` backend can be used, but the
+bucket itself is created by this config. So the first apply runs against a
+temporary **local** backend, and the state is migrated into the bucket after.
+
+`terraform init -backend=false` is *not* enough here: `plan`/`apply` still see
+the `backend "gcs" {}` block in `versions.tf` and fail with
+`Backend initialization required`. A `*_override.tf` file swaps the backend
+to `local` instead (it is gitignored).
 
 ```sh
 cd infra/terraform
 
-# 1. Init without a backend, create just the bucket (and its API).
-terraform init -backend=false
+# 1. Temporarily override the backend to local, then create just the bucket
+#    (and import its API). Expect: 1 to import, 1 to add.
+cat > backend_override.tf <<'EOF'
+terraform {
+  backend "local" {}
+}
+EOF
+terraform init -reconfigure
 terraform apply \
   -target=google_project_service.storage \
   -target=google_storage_bucket.tfstate
 
-# 2. Switch to the remote backend and migrate the local state into it.
+# 2. Remove the override, switch to the GCS backend and migrate the local
+#    state into the bucket. Answer "yes" when asked to copy existing state.
+#    The override MUST be deleted first, or the backend stays local.
+rm backend_override.tf
 terraform init -migrate-state -backend-config=backend.hcl
 
 # 3. Adopt everything else. Review the plan: it should be all imports,
@@ -48,7 +69,33 @@ terraform plan
 terraform apply
 ```
 
-After a clean apply, delete `imports.tf` and commit.
+The override must be written on multiple lines: HCL rejects a nested block on
+a single line (`terraform { backend "local" {} }` is a syntax error, and
+Terraform silently falls back to the `gcs` backend and prompts for a bucket).
+
+### Verify
+
+```sh
+gcloud storage ls gs://project-048c89b2-4501-41c9-bc3-tfstate/python-tg-bot/  # default.tfstate
+grep -A1 '"backend"' .terraform/terraform.tfstate                            # "type": "gcs"
+terraform state list | wc -l                                                  # 24
+terraform plan                                                                # No changes.
+```
+
+After a clean apply, delete `imports.tf` and the leftover local
+`terraform.tfstate`, then commit.
+
+## Auth
+
+The Google provider uses Application Default Credentials, which are separate
+from `gcloud auth login`. Run once, choosing the project-owner account:
+
+```sh
+gcloud auth application-default login
+```
+
+Alternatively, for a single run:
+`GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token) terraform plan`.
 
 ## Day-to-day
 

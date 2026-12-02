@@ -10,12 +10,11 @@ terraform {
 
   # Remote state lives in the GCS bucket created by state_bucket.tf.
   #
-  # Bootstrap (first run only), from this directory:
-  #   terraform init -backend=false
-  #   terraform apply -target=google_project_service.storage \
-  #                   -target=google_storage_bucket.tfstate
-  #   terraform init -migrate-state -backend-config=backend.hcl
+  # The bucket doesn't exist on the first run, so bootstrap uses a temporary
+  # local backend via backend_override.tf. See "First-time bootstrap" in
+  # README.md (`init -backend=false` alone does NOT work).
   #
-  # After that, plain `terraform init` / `plan` / `apply` use the bucket.
+  # After that, `terraform init -backend-config=backend.hcl` / `plan` /
+  # `apply` use the bucket.
   backend "gcs" {}
 }
