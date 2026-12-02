@@ -8,6 +8,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from .config import TDX_API_BASE_URL, TDX_AUTH_URL, TDX_CLIENT_ID, TDX_CLIENT_SECRET, logger
+from .rate_limit import acquire_external_call
 
 
 def dismiss_menu(handler):
@@ -85,6 +86,7 @@ async def _get_access_token() -> str | None:
         "client_id": TDX_CLIENT_ID,
         "client_secret": TDX_CLIENT_SECRET,
     }
+    acquire_external_call()
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(TDX_AUTH_URL, data=data)
@@ -105,6 +107,7 @@ async def _tdx_get(path: str, **params) -> list | None:
         return None
     headers = {"Authorization": f"Bearer {token}"}
     query = {"$format": "JSON", **params}
+    acquire_external_call()
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(f"{TDX_API_BASE_URL}{path}", params=query, headers=headers)

@@ -6,6 +6,7 @@ from google.genai import errors, types
 
 from .config import GEMINI_API_KEY, logger
 from .net import KEEPALIVE_SOCKET_OPTIONS
+from .rate_limit import RateLimitExceeded, acquire_external_call
 
 SYSTEM_PROMPT = (
     "你是「壽司小狼」，壽司狼的可愛小弟，在 Telegram 群組裡跟大家聊天。"
@@ -53,6 +54,11 @@ async def ask_ooxx_move(board: list[str]) -> int | None:
         return None
 
     try:
+        acquire_external_call()
+    except RateLimitExceeded:
+        return None  # 超過頻率上限就不問 Gemini，由呼叫端用本地演算法下棋，遊戲不中斷
+
+    try:
         response = await _client.aio.models.generate_content(
             model=MODEL_NAME,
             contents=f"目前盤面：{_board_for_prompt(board)}\n輪到你（X）了，要下哪一格？",
@@ -73,10 +79,14 @@ async def ask_ooxx_move(board: list[str]) -> int | None:
 
 
 async def ask_ai(text: str, user_name: str) -> str | None:
-    """所有規則都沒命中時的備援回覆。失敗時回傳 None（額度超過除外），呼叫端可選擇靜默不回。"""
+    """所有規則都沒命中時的備援回覆。失敗時回傳 None（額度超過除外），呼叫端可選擇靜默不回。
+
+    使用者超過每分鐘呼叫上限時丟 RateLimitExceeded，交給 error_handler 提醒使用者。
+    """
     if _client is None:
         return None
 
+    acquire_external_call()
     try:
         response = await _client.aio.models.generate_content(
             model=MODEL_NAME,
@@ -111,10 +121,14 @@ TRANSLATE_SYSTEM_PROMPT = (
 
 
 async def translate(text: str, language: str) -> str | None:
-    """把 text 翻成 language（例如「日文」），只回傳譯文；失敗時回傳 None。"""
+    """把 text 翻成 language（例如「日文」），只回傳譯文；失敗時回傳 None。
+
+    使用者超過每分鐘呼叫上限時丟 RateLimitExceeded，交給 error_handler 提醒使用者。
+    """
     if _client is None:
         return None
 
+    acquire_external_call()
     try:
         response = await _client.aio.models.generate_content(
             model=MODEL_NAME,

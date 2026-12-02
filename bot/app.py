@@ -1,4 +1,4 @@
-from telegram import BotCommand
+from telegram import BotCommand, Update
 from telegram.ext import (
     Application,
     ApplicationBuilder,
@@ -6,6 +6,7 @@ from telegram.ext import (
     CommandHandler,
     InlineQueryHandler,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 from telegram.request import HTTPXRequest
@@ -48,6 +49,7 @@ from .ooxx import (
     ooxx_command,
     stop_ooxx_command,
 )
+from .rate_limit import track_request
 from .sudoku import handle_sudoku_web_app_data, stop_sudoku_command, sudoku_command
 from .text_dispatch import handle_text
 from .translate import handle_translate_inline_query, trans_en_command, trans_jp_command
@@ -113,6 +115,8 @@ def main():
         .build()
     )
 
+    # group=-2 最先跑：記下這個 Update 是誰發的，外部 API 的頻率限制靠它計次（見 rate_limit.py）
+    app.add_handler(TypeHandler(Update, track_request), group=-2)
     # group=-1 比其他 handler 先跑，且不會擋掉後面真正處理指令的 handler
     app.add_handler(MessageHandler(filters.COMMAND, cancel_note_editing), group=-1)
     app.add_handler(CommandHandler("start", start))

@@ -6,6 +6,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from .config import CWA_API_KEY, CWA_DATASTORE_BASE_URL, logger
+from .rate_limit import acquire_external_call
 
 # 氣象署憑證鏈（TWCA Secure SSL Certification Authority）缺 Subject Key Identifier
 # 擴充欄位，Python 3.13+ 預設開啟的 VERIFY_X509_STRICT 會判定驗證失敗，
@@ -131,6 +132,7 @@ async def fetch_daily_weather_text(city: str) -> str:
         "locationName": city,
         "elementName": "Wx,MaxT,MinT,PoP",
     }
+    acquire_external_call()
     try:
         async with httpx.AsyncClient(timeout=10, verify=_CWA_SSL_CONTEXT) as client:
             resp = await client.get(f"{CWA_DATASTORE_BASE_URL}/{DAILY_FORECAST_DATASET_ID}", params=params, headers=_cwa_headers())
@@ -190,6 +192,7 @@ async def fetch_3day_weather_text(city: str) -> str:
         "LocationName": township,
         "ElementName": "天氣現象,溫度,3小時降雨機率",
     }
+    acquire_external_call()
     try:
         async with httpx.AsyncClient(timeout=10, verify=_CWA_SSL_CONTEXT) as client:
             resp = await client.get(f"{CWA_DATASTORE_BASE_URL}/{dataset_id}", params=params, headers=_cwa_headers())
@@ -273,6 +276,7 @@ async def fetch_weekly_weather_text(city: str) -> str:
         "LocationName": township,
         "ElementName": "天氣現象,最高溫度,最低溫度,12小時降雨機率",
     }
+    acquire_external_call()
     try:
         async with httpx.AsyncClient(timeout=10, verify=_CWA_SSL_CONTEXT) as client:
             resp = await client.get(f"{CWA_DATASTORE_BASE_URL}/{dataset_id}", params=params, headers=_cwa_headers())
