@@ -1,0 +1,32 @@
+#!/bin/bash
+# VM startup script. GCE runs it as root on EVERY boot, so each step is skipped
+# when its result already exists: it never upgrades Docker or overwrites config.
+# Logs: sudo journalctl -u google-startup-scripts
+# No secrets here: the repo is public and instance metadata is readable on the VM.
+set -euo pipefail
+
+# 1. Docker
+if ! command -v docker >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  # Wait for apt locks: unattended-upgrades often holds them on first boot.
+  apt-get -o DPkg::Lock::Timeout=300 update
+  apt-get -o DPkg::Lock::Timeout=300 install -y docker.io curl ca-certificates
+fi
+
+# 2. Let root's docker (CI runs `sudo docker pull`) log in to Artifact Registry
+#    with short-lived tokens of the VM service account, so no key is stored.
+if [ ! -e /root/.docker/config.json ]; then
+  cat > /usr/local/bin/docker-credential-gce-metadata <<'HELPER'
+#!/bin/sh
+[ "$1" = get ] || exit 0
+read -r server || true
+token=$(curl -fsS -H 'Metadata-Flavor: Google' \
+  http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
+  sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+[ -n "$token" ] || exit 1
+printf '{"ServerURL":"%s","Username":"oauth2accesstoken","Secret":"%s"}\n' "$server" "$token"
+HELPER
+  chmod 755 /usr/local/bin/docker-credential-gce-metadata
+  install -d -m 700 /root/.docker
+  echo '{"credHelpers":{"${registry_host}":"gce-metadata"}}' > /root/.docker/config.json
+fi

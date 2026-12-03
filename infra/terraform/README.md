@@ -15,6 +15,7 @@ now live in the remote state in GCS.
 | `iam.tf` | `github-deployer` and `python-tg-bot-vm` service accounts, project roles, VM-scoped roles |
 | `workload_identity.tf` | `github-pool` pool, `github-provider` OIDC provider, branch-scoped impersonation binding |
 | `compute.tf` | Bot VM, its boot disk, and the IAP-only SSH firewall rule |
+| `startup.sh.tftpl` | VM startup script: installs Docker and root's Artifact Registry login if missing |
 | `state_bucket.tf` | GCS bucket for Terraform remote state |
 
 Not managed: GCP-default firewall rules, default service accounts/agents, the
@@ -117,8 +118,21 @@ Application deploys still happen through GitHub Actions, not Terraform — CI
 builds the image, pushes it to Artifact Registry, and restarts the container on
 the VM over IAP SSH.
 
+## Rebuilding the VM
+
+`startup.sh.tftpl` runs on every boot and skips whatever already exists, so it
+is a no-op on a VM that already has Docker and `/root/.docker/config.json`.
+After Terraform creates a new VM:
+
+1. Wait for the script: `sudo journalctl -u google-startup-scripts`.
+2. Recreate `/opt/python-tg-bot/.env` by hand (secrets are not in Terraform).
+3. Restore `/opt/python-tg-bot/data/` (notes database) from a backup, if any.
+4. Re-run the latest deploy on `main` in GitHub Actions.
+
 ## Caveats
 
+- Keep the startup script under `metadata`. Moving it to the
+  `metadata_startup_script` argument makes Terraform replace the VM.
 - **`google_project_service.iam`** is not returned by `gcloud services list
   --enabled` today, so the first plan shows it as an addition. Enabling
   `iam.googleapis.com` is expected and required.

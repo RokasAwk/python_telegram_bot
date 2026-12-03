@@ -21,10 +21,10 @@ resource "google_compute_disk" "bot" {
 # band (CI pulls the new image over IAP SSH and restarts the container), so the
 # instance definition itself rarely changes.
 resource "google_compute_instance" "bot" {
-  project                    = var.project_id
-  name                       = var.vm_name
-  zone                       = var.zone
-  machine_type               = var.vm_machine_type
+  project      = var.project_id
+  name         = var.vm_name
+  zone         = var.zone
+  machine_type = var.vm_machine_type
   # No network tags: the GCP-default "http-server" tag opened tcp:80 to the
   # internet via default-allow-http, but the bot uses long polling and serves
   # nothing. Ingress is IAP SSH only (allow-iap-ssh applies to all instances).
@@ -58,8 +58,13 @@ resource "google_compute_instance" "bot" {
     enable_integrity_monitoring = true
   }
 
+  # Installs Docker on a fresh VM. Keep it under `metadata`: the dedicated
+  # metadata_startup_script argument forces the VM to be replaced on change.
   metadata = {
     enable-oslogin = "TRUE"
+    startup-script = templatefile("${path.module}/startup.sh.tftpl", {
+      registry_host = "${var.region}-docker.pkg.dev"
+    })
   }
 
   # ssh-keys is churned by `gcloud compute ssh`'s ephemeral keys; attached_disk
