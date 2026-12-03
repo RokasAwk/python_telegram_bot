@@ -1,6 +1,7 @@
 #!/bin/bash
-# VM startup script. GCE runs it as root on EVERY boot, so each step is skipped
-# when its result already exists: it never upgrades Docker or overwrites config.
+# VM startup script. GCE runs it as root on EVERY boot, and CI runs it again on
+# every deploy. Steps 1-2 are skipped when their result already exists: they never
+# upgrade Docker or overwrite its config. Step 3 always refreshes .env.
 # Logs: sudo journalctl -u google-startup-scripts
 # No secrets here: the repo is public and instance metadata is readable on the VM.
 set -euo pipefail
@@ -9,8 +10,8 @@ set -euo pipefail
 if ! command -v docker >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
   # Wait for apt locks: unattended-upgrades often holds them on first boot.
-  apt-get -o DPkg::Lock::Timeout=300 update
-  apt-get -o DPkg::Lock::Timeout=300 install -y docker.io curl ca-certificates
+  apt-get -o DPkg::Lock::Timeout=300 update </dev/null
+  apt-get -o DPkg::Lock::Timeout=300 install -y docker.io curl ca-certificates </dev/null
 fi
 
 # 2. Let root's docker (CI runs `sudo docker pull`) log in to Artifact Registry
@@ -29,4 +30,34 @@ HELPER
   chmod 755 /usr/local/bin/docker-credential-gce-metadata
   install -d -m 700 /root/.docker
   echo '{"credHelpers":{"${registry_host}":"gce-metadata"}}' > /root/.docker/config.json
+fi
+
+# 3. Refresh the bot's .env from Secret Manager. If that fails (e.g. no version
+#    uploaded yet), keep the existing file; fail only when there is none at all.
+env_file=/opt/python-tg-bot/.env
+install -d /opt/python-tg-bot
+tmp=$(mktemp /opt/python-tg-bot/.env.XXXXXX) # mktemp creates it with mode 600
+trap 'rm -f "$tmp"' EXIT
+
+fetch_env() {
+  local token
+  token=$(curl -fsS -H 'Metadata-Flavor: Google' \
+    http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
+    sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p') || return 1
+  # The header goes through stdin so the token never shows up in `ps`.
+  printf 'Authorization: Bearer %s' "$token" |
+    curl -fsS --retry 3 -H @- \
+      'https://secretmanager.googleapis.com/v1/${env_secret}/versions/latest:access' |
+    sed -n 's/.*"data" *: *"\([^"]*\)".*/\1/p' | base64 -d > "$tmp" || return 1
+  grep -q '^BOT_TOKEN=.' "$tmp" # don't replace a working file with a broken one
+}
+
+if fetch_env; then
+  mv "$tmp" "$env_file"
+  echo "refreshed $env_file from Secret Manager"
+elif [ -s "$env_file" ]; then
+  echo "WARNING: could not fetch .env from Secret Manager, keeping the existing file" >&2
+else
+  echo "ERROR: no .env on disk and none could be fetched from Secret Manager" >&2
+  exit 1
 fi

@@ -89,6 +89,7 @@ jobs:
                     --tunnel-through-iap \
                     --quiet \
                     --command="
+                      curl -fsS -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/attributes/startup-script | sudo bash || exit 1
                       sudo mkdir -p /opt/python-tg-bot/data &&
                       sudo docker pull ${IMAGE}:${{ github.sha }} &&
                       sudo docker stop python-tg-bot || true &&

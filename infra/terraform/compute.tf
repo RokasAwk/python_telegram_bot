@@ -58,12 +58,13 @@ resource "google_compute_instance" "bot" {
     enable_integrity_monitoring = true
   }
 
-  # Installs Docker on a fresh VM. Keep it under `metadata`: the dedicated
+  # Installs Docker on a fresh VM and fetches the bot's .env. Keep it under `metadata`: the dedicated
   # metadata_startup_script argument forces the VM to be replaced on change.
   metadata = {
     enable-oslogin = "TRUE"
     startup-script = templatefile("${path.module}/startup.sh.tftpl", {
       registry_host = "${var.region}-docker.pkg.dev"
+      env_secret    = "projects/${var.project_id}/secrets/${google_secret_manager_secret.bot_env.secret_id}"
     })
   }
 

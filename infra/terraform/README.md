@@ -10,16 +10,17 @@ now live in the remote state in GCS.
 
 | File | Resources |
 |------|-----------|
-| `apis.tf` | Enabled project services (Artifact Registry, Compute, IAM, IAP, OS Login, STS, Storage) |
+| `apis.tf` | Enabled project services (Artifact Registry, Compute, IAM, IAP, OS Login, Secret Manager, STS, Storage) |
 | `artifact_registry.tf` | `python-tg-bot` Docker repo + reader/writer bindings |
 | `iam.tf` | `github-deployer` and `python-tg-bot-vm` service accounts, project roles, VM-scoped roles |
 | `workload_identity.tf` | `github-pool` pool, `github-provider` OIDC provider, branch-scoped impersonation binding |
 | `compute.tf` | Bot VM, its boot disk, and the IAP-only SSH firewall rule |
-| `startup.sh.tftpl` | VM startup script: installs Docker and root's Artifact Registry login if missing |
+| `secrets.tf` | Empty Secret Manager secret for the bot's `.env`, readable only by the VM service account |
+| `startup.sh.tftpl` | VM startup script: installs Docker and root's Artifact Registry login if missing, refreshes `.env` |
 | `state_bucket.tf` | GCS bucket for Terraform remote state |
 
 Not managed: GCP-default firewall rules, default service accounts/agents, the
-`.env` secrets on the VM (`/opt/python-tg-bot/.env`), and the DNS/Telegram side.
+*values* of the bot's secrets (see "Bot secrets"), and the DNS/Telegram side.
 
 Hardening done by hand on 2026-12-02 (outside Terraform, keep it that way):
 `default-allow-rdp` and `default-allow-http` (both open to `0.0.0.0/0`) were
@@ -118,16 +119,31 @@ Application deploys still happen through GitHub Actions, not Terraform — CI
 builds the image, pushes it to Artifact Registry, and restarts the container on
 the VM over IAP SSH.
 
+## Bot secrets
+
+Secret Manager secret `python-tg-bot-env` holds the whole `.env` and is the
+source of truth. The startup script writes it to `/opt/python-tg-bot/.env` on
+every boot and every CI deploy, so manual edits on the VM get overwritten.
+
+Upload a new version (from the VM's current file, without touching local disk):
+
+```sh
+gcloud compute ssh instance-20260821-030618 --zone us-central1-a \
+  --tunnel-through-iap --command "sudo cat /opt/python-tg-bot/.env" |
+  gcloud secrets versions add python-tg-bot-env --data-file=-
+```
+
+To rotate a key, add a version with the new content, then re-run the latest
+deploy on `main`. Keep a copy in a password manager too: the secret is lost if
+the project is.
+
 ## Rebuilding the VM
 
-`startup.sh.tftpl` runs on every boot and skips whatever already exists, so it
-is a no-op on a VM that already has Docker and `/root/.docker/config.json`.
 After Terraform creates a new VM:
 
 1. Wait for the script: `sudo journalctl -u google-startup-scripts`.
-2. Recreate `/opt/python-tg-bot/.env` by hand (secrets are not in Terraform).
-3. Restore `/opt/python-tg-bot/data/` (notes database) from a backup, if any.
-4. Re-run the latest deploy on `main` in GitHub Actions.
+2. Restore `/opt/python-tg-bot/data/` (notes database) from a backup, if any.
+3. Re-run the latest deploy on `main` in GitHub Actions.
 
 ## Caveats
 
